@@ -1,0 +1,178 @@
+-- // DELTA NOCLIP (ANTI-FALL + DRAGGABLE MENU)
+-- Client-sided | Mobile + PC | Delta Safe
+
+-- CONFIG
+local TOGGLE_KEY = Enum.KeyCode.F
+local BUTTON_TEXT = "Noclip"
+
+-- SERVICES
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local character
+local humanoid
+local hrp
+local noclipEnabled = false
+local noclipConnection
+
+-- Character getter
+local function getCharacter()
+    return player.Character or player.CharacterAdded:Wait()
+end
+
+-- Apply noclip (anti-fall)
+local function applyNoClip()
+    if not character or not hrp or not humanoid then return end
+
+    for _, v in ipairs(character:GetDescendants()) do
+        if v:IsA("BasePart") then
+            v.CanCollide = false
+            v.Massless = true
+        end
+    end
+
+    local vel = hrp.AssemblyLinearVelocity
+    hrp.AssemblyLinearVelocity = Vector3.new(vel.X, 0, vel.Z)
+
+    humanoid:ChangeState(Enum.HumanoidStateType.Running)
+end
+
+-- Restore collision
+local function restoreCollision()
+    if not character then return end
+    for _, v in ipairs(character:GetDescendants()) do
+        if v:IsA("BasePart") then
+            v.CanCollide = true
+            v.Massless = false
+        end
+    end
+end
+
+-- Enable noclip
+local function enableNoclip()
+    if noclipConnection then return end
+    noclipConnection = RunService.Stepped:Connect(applyNoClip)
+end
+
+-- Disable noclip
+local function disableNoclip()
+    if noclipConnection then
+        noclipConnection:Disconnect()
+        noclipConnection = nil
+    end
+    restoreCollision()
+end
+
+-- Toggle
+local function toggleNoclip()
+    noclipEnabled = not noclipEnabled
+
+    if noclipEnabled then
+        enableNoclip()
+    else
+        disableNoclip()
+    end
+
+    local gui = player.PlayerGui:FindFirstChild("DeltaNoclipGui")
+    if gui then
+        local btn = gui:FindFirstChild("ToggleButton", true)
+        if btn then
+            btn.Text = BUTTON_TEXT .. ": " .. (noclipEnabled and "ON" or "OFF")
+            btn.BackgroundColor3 = noclipEnabled
+                and Color3.fromRGB(0,170,0)
+                or Color3.fromRGB(30,30,30)
+        end
+    end
+end
+
+-- Respawn safe
+local function onCharacterAdded(char)
+    character = char
+    humanoid = char:WaitForChild("Humanoid", 3)
+    hrp = char:WaitForChild("HumanoidRootPart", 3)
+
+    if noclipEnabled then
+        task.wait(0.15)
+        enableNoclip()
+    end
+end
+
+player.CharacterAdded:Connect(onCharacterAdded)
+character = getCharacter()
+humanoid = character:WaitForChild("Humanoid", 3)
+hrp = character:WaitForChild("HumanoidRootPart", 3)
+
+-- Keybind
+UserInputService.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if input.KeyCode == TOGGLE_KEY then
+        toggleNoclip()
+    end
+end)
+
+-- DRAG FUNCTION (mobile + PC)
+local function makeDraggable(frame)
+    local dragging, dragStart, startPos
+
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+        end
+    end)
+
+    frame.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+-- GUI
+local function createGui()
+    local playerGui = player:WaitForChild("PlayerGui")
+
+    if playerGui:FindFirstChild("DeltaNoclipGui") then
+        playerGui.DeltaNoclipGui:Destroy()
+    end
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "DeltaNoclipGui"
+    gui.ResetOnSpawn = false
+    gui.Parent = playerGui
+
+    local button = Instance.new("TextButton")
+    button.Name = "ToggleButton"
+    button.Size = UDim2.new(0,130,0,45)
+    button.Position = UDim2.new(0.5,-65,0.8,0)
+    button.BackgroundColor3 = Color3.fromRGB(30,30,30)
+    button.TextColor3 = Color3.fromRGB(255,255,255)
+    button.TextScaled = true
+    button.Text = BUTTON_TEXT .. ": OFF"
+    button.Parent = gui
+
+    button.MouseButton1Click:Connect(toggleNoclip)
+
+    -- MAKE MOVABLE
+    makeDraggable(button)
+end
+
+createGui()
